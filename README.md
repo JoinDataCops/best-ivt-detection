@@ -1,317 +1,292 @@
 # Best IVT detection
 
-The IAB's 2026 number for average [invalid traffic](/resources/best-invalid-traffic-detection) sits around 8 to 12% of all measured ad traffic. Pixalate's own Q1 2026 benchmarks put web IVT near 20%, mobile near 39%, and CTV near 25%. Pick whichever scares you more. Both are conservative, because both only count the IVT the measurement layer can see.
+2025 broke the assumption that MRC accreditation means a vendor reliably blocks bots. The Adalytics 240-page report, published March 28 2025, found that Integral Ad Science labeled known URLScan.io bot traffic as human 77 percent of the time across a 2019 to 2024 dataset. DoubleVerify missed the same declared bots 21 percent of the time. The DV stock dropped 36 percent in a single day on February 28 2025, falling from 21.73 dollars to 13.90 dollars, and a securities class action covering the November 2023 to February 2025 window followed in July. Stock is now down roughly 70 percent from its peak.
 
-I have spent the last few years watching marketers buy IVT detection and still get burned. Not because the tools are bad. Because they bought a tool that catches IVT at one layer and assumed that meant they were covered. **They were not.**
+Meanwhile the IVT rate did not improve. Fraudlogix's 2026 report put global IVT at 20.64 percent across 105.7 billion impressions analyzed. Pixalate's Q1 2026 benchmarks: 20 percent on web, 39 percent on mobile app, 25 percent on CTV across 82 billion impressions. Juniper Research projected 100 billion dollars in global ad-fraud losses for 2026, scaling to 133 billion dollars by 2028, driven by AI botnets and autonomous agents. About 21 percent of programmatic impressions now come from made-for-advertising sites, often hiding inside Performance Max where the buyer cannot inspect them.
 
-Here is the honest read. IVT detection happens at three layers, and almost every "best IVT detection" list on the internet only talks about the first one:
+The single biggest mistake in this category right now is shopping for an IVT vendor without understanding which layer it operates at. Pre-bid blocks ad serving before the impression. Click-time stops a Google Ads click after the auction but before the form view. Conversion-time validates the actual conversion event before it ever reaches your CAPI and Meta's Andromeda or Google's Smart Bidding training set. These are different vendors. Most listicles mash them together, score them on feature counts, and miss the question that decides everything: which layer matters for your campaign?
 
-- **Pre-bid filtering**
-- **Click-time blocking**
-- **Conversion-time filtering**, which is the layer [Smart Bidding](/resources/data-driven-attribution-for-smart-bidding) actually trains on, and the layer most lists never mention.
+This post breaks the field into the three layers and tells you honestly which vendor wins which lane.
 
-If you only clean IVT at click-time, bot conversions still reach Google and Meta and quietly teach their algorithms what a "buyer" looks like.
-
-This is not a glossary post. This is a buyer's post. We will define **GIVT and SIVT** properly, then rank the tools by which IVT layer they genuinely block. [DataCops](/fraud-traffic-validation) shows up here because it works at the [Conversion API](/conversion-api) layer most of the field skips. Its job is architectural: first-party collection, bot filtering at ingestion, before the data leaves your infrastructure. See also [Best invalid traffic detection tools 2026](/resources/best-invalid-traffic-detection-tools-2026).
+---
 
 ## Quick stuff people keep asking
 
-**What is IVT in advertising?** Invalid traffic. Any ad traffic, click, or impression that did not come from a genuine human with genuine intent. Bots, data-center traffic, click farms, accidental clicks, and increasingly AI agents crawling the web. The MRC defines it as traffic that should not count toward billable or measurable activity.
+**What is IVT and how is it different from a bot?**
 
-**What's the difference between GIVT and SIVT?** GIVT, general invalid traffic, is the obvious stuff. Known bots, spiders, crawlers, data-center IPs. You catch it with a list. SIVT, sophisticated invalid traffic, is the hard stuff. Hijacked devices, residential-proxy bots, malware-driven traffic, fake humans designed to look real. GIVT you filter. SIVT you have to detect with behavior, fingerprinting, and reputation, because the obvious signals are gone.
+IVT means Invalid Traffic. The MRC defines two flavors: GIVT (general, declared bots, datacenter IPs, anything you can identify from a list) and SIVT (sophisticated, residential proxies, automation tools that mimic human behavior, hijacked devices). GIVT is what most filters catch. SIVT is what gets through everything and trains your bid algorithms on garbage.
 
-**How is IVT measured?** Three ways, roughly. Pre-bid, where a vendor scores inventory before the impression is bought. Post-bid, where measurement happens after delivery. And site-side, where filtering happens on your own traffic as it arrives. Most "IVT vendors" do pre-bid and post-bid on the media side. Very few do site-side on your first-party event stream.
+**Is MRC accreditation enough?**
 
-**What is an acceptable IVT rate?** There is no zero. GIVT under roughly 2% and total IVT in the single digits is considered healthy by MRC norms. The problem is the rate you see is the rate your tool can detect. If your tool only sees one layer, your "2%" is a guess.
+No. The 2025 Adalytics report and the DV lawsuit settled that question. Accreditation is a process audit, not an outcome guarantee. Necessary, not sufficient.
 
-**Is Google's IVT detection enough?** No. Google filters obvious GIVT from Google Ads billing, and it is decent at it. But it filters for Google's billing, not for your data quality. SIVT that converts still flows into your analytics and still trains your bidding. Treating Google's invalid-click filtering as full IVT protection is the single most common mistake I see.
+**Where does conversion-time IVT detection sit in the stack?**
 
-**How does MRC accreditation work for IVT vendors?** The Media Rating Council audits vendors against a defined IVT detection standard and accredits the ones that pass. DoubleVerify, IAS, and Pixalate are the names you will see. Accreditation means their measurement methodology is independently verified. It does not mean they cover your first-party conversion layer, because that is outside the accredited scope.
+After the click and after the form, before the event hits your server-side CAPI. This is the layer that actually protects Smart Bidding and Meta Andromeda from training on bot conversions. Almost no MRC giant operates here. The performance-marketing tools (ClickCease, ClickGUARD, TrafficGuard, Lunio) operate at click-time, which is earlier in the funnel.
 
-**Can IVT be detected in real-time?** Yes, and increasingly it has to be. AI-agent traffic is exploding, rule lists go stale fast, and a tool that scores traffic a day later cannot stop a bot conversion from being sent. Real-time, at the point of ingestion, is the only place you stop contamination before it spreads.
+**What is agentic AI traffic and is it the same as IVT?**
 
-## The layer everyone skips: conversion-time IVT
+It is the new SIVT. Mid-2026 sees real agentic traffic from OpenAI Atlas, Claude for Chrome, and AWS AgentCore showing up on retail and SaaS sites. HUMAN's AgenticTrust dashboard, launched late 2025, surfaces it. The category is evolving from "is this a human or a bot" to "is this a trusted agent with consent or a spoofed bot pretending to be one".
 
-Walk the path a bot takes. It hits your ad. A pre-bid tool might have filtered the impression, or might not have, because pre-bid only covers programmatic inventory it monitors. The bot clicks. A click-time tool might block it from your Google Ads, if you bought one and if it covers that channel. The bot lands on your site. It triggers a page view, maybe a form fill, maybe an "add to cart". That event fires to GA4. And then, here is the part that costs you money, that event fires to [Meta CAPI](/meta-conversion-api) or Google Enhanced Conversions as a conversion signal.
+**Should I just use Google's invalid clicks credit?**
 
-That is conversion-time IVT. The bot did not just waste a click. It registered as a conversion. And Smart Bidding and Advantage+ do not learn from your clean dashboard. They learn from the conversion stream. Every bot conversion is a training example that says "find more users like this one".
+It is something. It is not a defense. Google credits invalid clicks after the fact and only catches a fraction. Independent measurement is what gives you accountability against the platform itself, which is the entire reason this category exists.
 
-Layer 4 of the problem is the contamination. Of the analytics that does get collected, industry testing puts 24 to 31% of it as bot-generated. Layer 5 is the compounding cost. That bot-contaminated, human-thin data trains Meta and Google to chase more bots. ROAS degrades. You raise budgets to hit the same revenue. Garbage in, garbage optimized, garbage out.
+---
 
-Here is the proof moment, and it is a real one. PillarlabAI ran a honeypot on a signup flow. Three thousand signups came through. Seventy-seven percent of them were fraud. Not a rounding error. The majority. And 650 of those accounts traced back to a single device fingerprint. One machine, wearing 650 faces. If those signups had fired as conversions to an ad platform, that platform would have spent the next month building lookalike audiences off one bot farm. That is what conversion-time IVT does when nobody is filtering at that layer.
+## Layer 1: pre-bid IVT (the brand-side, MRC-accredited stack)
 
-The root cause is not that any one tool is weak. It is architectural. Third-party scripts collect mixed traffic, human and bot blended together, with no isolation, and ship it off your infrastructure before anything filters it. The fix is to filter at the source: first-party collection, bot detection at ingestion, before the data ever reaches an ad platform.
+This is where ads decide not to serve in the first place. Built for big-brand advertisers running RFP-style media buys through DV360, The Trade Desk, and Amazon DSP. The MRC giants live here. So does the Adalytics controversy.
 
-## Tool rankings
+**1. DoubleVerify**
 
-Eighteen tools, sorted by which IVT layer they actually own. I have stated value for money out of 10 and the real [pricing](/pricing) where it is published. Where it is not published, that is the finding.
+The Good: MRC-accredited across pre-bid avoidance, viewability, and IVT measurement, the industry baseline for reporting. Native integrations with every major DSP and SSP. Brand suitability plus viewability plus IVT in one stack.
 
-### Tier 1: conversion-layer IVT
+Frustrations: The Adalytics report (March 28 2025) alleged DV billed customers for impressions served to declared bots from known datacenter IPs. Stock dropped 36 percent in a day on February 28 2025. Securities class action filed June 2025. AI-related disclosure suit added December 2025. April 2025 pre-bid rate-card increase happened in the middle of the credibility crisis. Pricing is opaque CPM-based and typically passed through agency fees, so SMBs effectively pay a middleman tax.
 
-**DataCops.**
+Wish List: Public transparent rate card with measurable IVT detection benchmarks. Pre-bid plus post-bid reconciliation that matches third-party log analysis, which is the core Adalytics dispute.
 
-**What it is:** a [first-party data](/resources/what-is-first-party-data-the-complete-2025-definition) platform that runs analytics and ad-platform delivery on your own subdomain, with bot filtering built into ingestion.
+Value for Money: 6/10. Still the default agency-grade ad-verification stack, but the 2025 lawsuit and stock crash put a permanent asterisk next to its IVT-detection claims.
 
-**What it does well:** it sits at the conversion layer that the rest of this list mostly skips. Traffic is filtered against a 361.8 billion-plus IP reputation database before events are sent to Meta, Google, TikTok, or LinkedIn via CAPI. It separates two data tiers at the source, anonymous session analytics that flow unconditionally and identifiable data that needs consent, so your IVT filtering and your compliance posture are not fighting each other. SignUp Cops adds identity intelligence at the signup point, which is where the PillarlabAI-style fraud actually enters.
+Pricing: CPM-based, opaque, typical buys 50K dollars plus minimums, quoted via sales.
 
-**Where it breaks:** DataCops is the newer brand on this list. It does not have the 15-year category weight of an IAS or a DoubleVerify, and SOC 2 Type II is still in progress, so a regulated enterprise buyer may need to wait for that. The shared-CAPI capability is in verification, not fully live. And DataCops surfaces context on suspicious traffic rather than promising to block every bot. Honest framing: it is the strongest answer on conversion-time IVT and the only tool here designed around it, but it is not the tool you buy for enterprise WAF-grade pre-bid programmatic auditing.
+---
 
-**Value for money:** 9/10.
+**2. Integral Ad Science**
 
-**Pricing:** free tier includes 2,000 signup verifications per month; paid plans scale from there.
+The Good: MRC-accredited across viewability, IVT, brand safety. Pre-bid solutions integrate with most major DSPs. Simpler UI than DoubleVerify per peer reviews. AI-driven low-quality AI content blocker shipped beta in 2025, early on the made-for-AI inventory problem.
 
-### Tier 2: enterprise bot management (Layer 4, infrastructure)
+Frustrations: The Adalytics report found IAS labeled known URLScan.io bot traffic as human 77 percent of the time across the 2019 to 2024 dataset. An ex-employee alleged detection code ran on only 50 percent of impressions. March 2025 securities class action over alleged false statements about pricing pressure. September 2025: agreed to be acquired by Novacap for 1.9 billion dollars, going private, which creates roadmap uncertainty.
 
-These are excellent at blocking bots before they generate site events. None of them touch your consent layer or your conversion signal after the click.
+Wish List: Transparency on how decisions are made when IVT slips through pre-bid filters. SMB-tier pricing, the floor is too high for performance shops.
 
-**[HUMAN Security](/alternative/human-security-alternative).**
+Value for Money: 6.5/10. Brand-side ad verification standard, dragged by lawsuits and an ongoing take-private.
 
-**What it is:** the largest pure-play human-verification platform, 15 trillion verifications a week, incorporating the old PerimeterX technology.
+Pricing: Custom enterprise pricing only, not published. Cost is central to the 2025 class-action complaint.
 
-**What it does well:** collective-intelligence detection at a scale nobody else matches, covering web, mobile, API, and account-takeover in one network. Its MediaGuard product genuinely targets ad fraud.
+---
 
-**Where it breaks:** it ends at the bot verdict. It classifies traffic human or bot at the infrastructure layer and acts, but it has no view of what happens to a real human's data downstream. If your CMP script is being blocked on 30 to 40% of EU sessions, HUMAN surfaces none of that loss. Pricing is custom enterprise only, volume-based, and Gartner reviewers specifically flag bill shocks during traffic spikes. The post-2022 PerimeterX merger left a six-product portfolio that buyers find confusing.
+**3. HUMAN Security**
 
-**Value for money:** 6/10.
+The Good: Verifies 20 trillion plus digital interactions weekly across 500 plus global brands, the largest known fraud-signal pool in the category. Top scores on all 9 criteria in the Forrester Wave Q3 2024. Q4 2025 launched AgenticTrust plus AI Traffic Over Time and AI Agent Activity dashboards, adding OpenAI Atlas, Claude for Chrome, AgentCore, and Rye to the detected-agents list. April 2026 earned MRC accreditation for viewability with IVT filtering. Named G2 Winter 2026 Bot Detection leader. Raised 50 million dollars plus in October 2024 from WestCap, Goldman Sachs, ClearSky.
 
-**Pricing:** custom enterprise, estimated $50k to $200k-plus per year.
+Frustrations: Pricing is enterprise-only and reportedly surges unpredictably with traffic spikes. Dashboard usability is inconsistent, "compelling but not user-friendly" is a recurring G2 theme. Documentation lags product velocity. Effectively zero SMB presence.
 
-**PerimeterX.**
+Wish List: Predictable pricing tier that does not spike during traffic surges. Documentation that keeps pace with releases.
 
-**What it is:** not a standalone product anymore. PerimeterX fully merged into HUMAN Security in 2022.
+Value for Money: 8/10. Category leader for enterprise bot and fraud defense, the safe pick if your budget starts with a six-figure number.
 
-**What it does well:** its code-sensor and Human Challenge technology lives on inside the HUMAN Defense Platform and is still strong on client-side bot detection.
+Pricing: Custom enterprise pricing only, no public tiers, AWS Marketplace listings exist.
 
-**Where it breaks:** if you are evaluating "PerimeterX" in 2026, you are really evaluating HUMAN, and you will need to navigate HUMAN's multi-SKU catalog to rebuild what PerimeterX used to do in one product. Legacy customers also inherited HUMAN's volume-surge pricing model. There is no standalone product, no standalone pricing.
+---
 
-**Value for money:** 5/10.
+**4. Pixalate**
 
-**Pricing:** subsumed into HUMAN's custom enterprise pricing.
+The Good: Strongest CTV and mobile-app IVT coverage in the category. Q1 2026 globals: 20 percent web, 39 percent mobile app, 25 percent CTV across 82 billion impressions. MRC-accredited for SIVT detection on desktop and mobile web. Seller Trust Index 2.0 ranks 20 plus CTV SSPs by arbitrage and fraud risk.
 
-**DataDome.**
+Frustrations: Pricing not publicly disclosed, mid-market buyers report feeling out of budget after sales conversations. Heavily ad-tech focused, not a fit for first-party site analytics or e-commerce fraud. Reports skew toward research output, some buyers want more programmatic blocking automation.
 
-**What it is:** real-time AI bot management at the CDN edge, across web, mobile, and API.
+Wish List: Published pricing tiers for mid-market buyers. Stronger pre-bid blocking automation rather than primarily report-driven workflows.
 
-**What it does well:** in-memory ML classification with endpoint-specific models on higher tiers. Genuinely enterprise-grade against scraping, credential stuffing, and OWASP threats.
+Value for Money: 7/10. If you live in CTV or mobile programmatic, hard to beat. Wrong shape of tool for performance marketers.
 
-**Where it breaks:** it intercepts requests below the consent layer, so it has no mechanism for sessions lost to "Reject All" and no visibility into CMP script failures. It blocks bots before they generate conversions, which helps, but there is no native CAPI or Enhanced Conversions integration to clean signals already sent. The entry price stings: Essentials starts at $3,830 a month, and mobile and API protection only unlock at the $8,670 Advanced tier.
+Pricing: Custom-quote only, targets ad-tech buyers.
 
-**Value for money:** 5/10.
+---
 
-**Pricing:** Essentials $3,830/mo, Advanced $8,670/mo, Premium $10,160/mo, Enterprise from $13,270/mo.
+**5. Anura**
 
-**Imperva.**
+The Good: Claims 99 percent plus ad-fraud detection accuracy, reviewers say it largely lives up to the claim. Unlimited free support via email, chat, phone, plus monthly training. Per-request usage pricing scales cleanly with traffic. Reviewers report annual cost paid back via saved PPC waste within 90 days.
 
-**What it is:** a mature WAF with Advanced Bot Protection bolted in, for teams that want one security vendor instead of five point tools.
+Frustrations: Pricing fully gated, no public tiers. Multiple G2 and Capterra reviewers describe Anura as expensive. Less visible to SMB advertisers vs ClickCease and CHEQ. API documentation thinner than enterprise competitors.
 
-**What it does well:** behavioral bot detection at the edge that adapts without manual rule updates, inside a full DDoS-plus-WAF stack.
+Wish List: Published pricing or transparent self-serve tier. Native one-click connectors to Google, Meta, Microsoft Ads.
 
-**Where it breaks:** it ends at the application security perimeter. What happens to visitor data in the analytics and consent layers downstream is invisible to it. The bot module is an add-on, and customers report the WAF is the stronger half. The bot verdicts never flow into [GA4](/resources/best-ga4-alternative-2026) or Meta CAPI, so your marketing team gets no IVT visibility even while your security team does. App Protect starts around $1,000 a month, enterprise from $6,000-plus.
+Value for Money: 7.5/10. If you run high-volume affiliate or lead-gen, accuracy pays for itself. Not the obvious pick for a Shopify store on 5K dollars per month of Google Ads spend.
 
-**Value for money:** 5/10.
+Pricing: Hidden, contact sales. Per-request SaaS model with minimum tiers. Free trial available.
 
-**Pricing:** App Protect from ~$1,000/mo, enterprise from ~$6,000-plus/mo, no self-serve.
+---
 
-**Kasada.**
+## Layer 2: bot management and WAF (the security-side stack)
 
-**What it is:** bot management built on economic deterrence, making bot execution computationally expensive instead of pattern-matching.
+This is the bot-defense layer, originally about credential stuffing and scraping, increasingly relevant for ad-fraud signal too because the IPs overlap.
 
-**What it does well:** the deterrence model is genuinely effective against sophisticated SIVT that learns to evade signature detection. It raised $20M in 2026 specifically for agentic-AI defense.
+**6. DataDome**
 
-**Where it breaks:** it ends at the network-request verdict. No marketing dashboard, no reporting, no flow of bot insight into your analytics or ad platforms. The economic model also works best on high-volume sophisticated attacks; cheap, low-volume bot farms that still contaminate analytics at scale are less deterred by computational cost. Pricing is enterprise-only with nothing published.
+The Good: Sub-2ms decisioning at the edge. Processes ~5 trillion signals daily and claims to stop 350 billion plus attacks per year. Forrester Wave Bot Management Leader 2024. Customers include Etsy, PayPal, SoundCloud. Reviewers consistently call out a low false-positive rate vs Imperva. Around 36 million dollars ARR with 10K customers per Latka 2024, rare combo of enterprise credibility and SMB volume.
 
-**Value for money:** 5/10.
+Frustrations: Cost is the loudest complaint, expensive for smaller teams, bills can spike unpredictably with traffic surges. JS library is prone to race conditions unless loaded extremely early. Minimum project sizes reportedly start around 50K dollars.
 
-**Pricing:** custom enterprise, no published rates, no free trial.
+Wish List: Predictable pricing tier or per-endpoint plan. Lighter-weight client SDK resilient to async loader race conditions.
 
-### Tier 3: MRC-accredited media verification (Layer 4, impression-side)
+Value for Money: 8/10. Top-tier bot detection if you are enterprise-sized.
 
-The gold standard for verifying the media buy. All three stop at the impression. None of them see what happens to data after the click.
+Pricing: Custom enterprise pricing, no public tiers, reported 50K dollars plus minimum.
 
-**DoubleVerify.**
+---
 
-**What it is:** the MRC-accredited standard for ad verification, measuring viewability, brand safety, and IVT across 15-plus channels including CTV and social.
+**7. Kasada**
 
-**What it does well:** MRC-accredited GIVT and SIVT detection at genuine global scale. Its 2026 AI SlopStopper extends coverage to AI-generated low-quality social placements.
+The Good: Customers report 60 to 95 percent reduction in bad-bot requests after deployment. No CAPTCHAs, invisible client-side challenge keeps real users frictionless. Set-and-forget reputation. Gartner Bot Management mindshare jumped from 0.5 to 4.8 percent year over year (Dec 2025).
 
-**Where it breaks:** it ends at the ad impression. It can confirm a human saw a brand-safe ad. It cannot tell you that human then hit a page where the analytics script was blocked and nothing fired. Pre-bid segments reduce the volume of bots that could convert, but DV does not clean first-party conversion signals already sent. Pricing is CPM-based with no published rate card; enterprises learned about the April 2025 rate-card update through DSP notifications, not the vendor.
+Frustrations: Pricing fully gated. Niche bot-only focus, you will buy more tools to round out the stack. Smaller integration ecosystem than Imperva, Akamai, HUMAN. Detection tuning for nuanced gray bots requires sales engineering involvement.
 
-**Value for money:** 6/10.
+Wish List: Self-serve mid-market tier. Native fraud and account-takeover analytics dashboards.
 
-**Pricing:** no published pricing, CPM-based, enterprise contracts only.
+Value for Money: 7.5/10. Cleanest pick if you only need bot defense and want to ditch CAPTCHAs.
 
-**Integral Ad Science (IAS).**
+Pricing: Custom-quote only, no public tiers.
 
-**What it is:** the other half of the MRC-accredited verification duopoly, covering viewability, brand safety, and IVT across display, video, CTV, social, and programmatic.
+---
 
-**What it does well:** MRC-accredited IVT detection with deep DSP integrations and independent measurement at global scale.
+## Layer 3: click-time IVT (the performance-marketing stack)
 
-**Where it breaks:** same impression-side tunnel vision as DoubleVerify. An IAS-verified campaign can still pour clicks into a site where the consent script is blocked by Brave, and IAS will never flag that loss. Buyers also describe the IAS-versus-DV choice as a forced "pick one" decided by DSP relationships, not product capability. No published pricing.
+This is where most SMBs and DTC brands actually shop. Tools that block invalid clicks on Google Ads, Meta Ads, Microsoft Ads after the auction but before the conversion. The pricing here is published and the trial periods are real.
 
-**Value for money:** 6/10.
+**8. Lunio**
 
-**Pricing:** no published pricing, CPM-based, enterprise only.
+The Good: Cross-channel intelligence, an invalid IP detected on one platform is auto-excluded across 15 plus ad platforms (Google, Meta, TikTok, LinkedIn, X, Reddit, Snap, Pinterest). ISO 27001 and SOC 2 certified. Protects 35,000 plus Google Ads accounts across 130 countries. G2 Leader in Click Fraud. 14-day free traffic audit lets buyers see actual IVT savings before signing. 2026 industry benchmark: gaming 18.49 percent IVT, education 14.41 percent, telecom 14.26 percent, real estate 13.61 percent across 2.7 billion clicks.
 
-**Pixalate.**
+Frustrations: Pricing starts at around 500 euro per month, pricey for SMB performance marketers. Custom-gated after the audit. UI feels enterprise-flavored to smaller shops. Long contracts and minimum spend gating mid-market access.
 
-**What it is:** MRC-accredited IVT detection across CTV, mobile, and web programmatic, with strong supply-chain transparency.
+Wish List: Self-serve transparent monthly tier under 200 euro. Deeper attribution-model integration including post-conversion fraud signals.
 
-**What it does well:** 40-plus fraud and IVT types identified, Q1 2026 benchmarks across 82 billion-plus impressions, real visibility for media buyers and SSPs.
+Value for Money: 7.5/10. Strongest mid-market pick for cross-channel click fraud.
 
-**Where it breaks:** it ends at the programmatic ad impression inside the exchange. It never touches your first-party event stream or consent layer. A publisher whose analytics script is blocked by uBlock for 25 to 35% of users is invisible to Pixalate entirely, so even the "clean" impressions it certifies feed models trained on incomplete audiences. The self-serve API tiers expose only aggregated reports; operational per-impression scoring needs an enterprise contract.
+Pricing: From around 500 euro per month custom-quoted, 14-day free traffic audit before commit.
 
-**Value for money:** 6/10.
+---
 
-**Pricing:** self-serve API $99, $299, $499/mo; enterprise custom; free plan capped at 100 API calls/month.
+**9. ClickCease (now CHEQ Essentials)**
 
-**GeoEdge.**
+The Good: Most popular SMB click-fraud tool by raw customer count, claimed 14,000 plus customers. Direct integrations with Google Ads, Meta, Microsoft Ads. Now backed by CHEQ enterprise tech post-2023 acquisition. 7-day free trial.
 
-**What it is:** publisher-side ad security, blocking malvertising, auto-redirects, and cryptojacking across web, in-app, and CTV.
+Frustrations: Top Trustpilot complaint is the 12-month annual lock-in hidden in small text on the pricing page. Cancel mid-term and billing continues monthly until end of contract. Month-to-month pricing is 30 percent plus higher than the headline annual-billed figure (84 / 104 / 124 vs 63 / 78 / 93 dollars per month).
 
-**What it does well:** real-time creative-quality protection that defends publisher revenue and user experience without advertiser coordination.
+Wish List: Real cancel-anytime billing. Clearer disclosure of annual lock-in.
 
-**Where it breaks:** it is a publisher tool, and this is an advertiser's question. GeoEdge detects ad-level fraud but does not give the advertiser paying for those impressions any view of their traffic quality. Its rule-based filters were built for traditional malvertising, not the AI-generated synthetic traffic that, per Thales' 2026 report, jumped from 2 million to 25 million attacks a day in a year. Pricing is mostly undisclosed.
+Value for Money: 6/10. Solid detection, big customer base, the pricing presentation has burned enough users to read the contract before signing.
 
-**Value for money:** 6/10.
+Pricing: 99 to 349 dollars per month per G2. Public site shows 63 / 78 / 93 dollars per month annual-billed. 12-month commitment.
 
-**Pricing:** tiered with a free single-site plan; advanced coverage is custom-quoted.
+---
 
-### Tier 4: forensic and full-funnel fraud detection
+**10. ClickGUARD**
 
-**[CHEQ](/alternative/cheq-alternative).**
+The Good: October 2025 rebrand shipped a redesigned dashboard plus AI cross-channel reporting (Google, Meta, Microsoft Ads). Granular click-rule engine, power users prefer this over ClickCease's automation. No long-term contract, cancel anytime.
 
-**What it is:** full-funnel go-to-market security, 2,000-plus bot tests per session from ad click through form-fill to CRM.
+Frustrations: Entry pricing jumped post-rebrand. Lite tier caps you at 5K dollars per month of ad spend, most legit advertisers forced to Standard or Pro. Setup complexity higher than ClickCease. Smaller customer base.
 
-**What it does well:** one of the strongest Layer 4 stacks in the market, and the January 2025 Deduce acquisition added a 185-million-user identity graph for synthetic-identity detection. It explicitly blocks invalid traffic before it reaches CAPI.
+Wish List: Self-serve free tier for testing. Native blocking for TikTok and LinkedIn Ads.
 
-**Where it breaks:** it ends at fraud classification. It has no visibility into consent-layer data loss, so a CHEQ customer can still be silently losing 30 to 40% of EU analytics to blocked consent scripts. And the price: enterprise spend jumped 43.91% year over year per SpendHound's 160-customer dataset, with no published rate card.
+Value for Money: 7/10. More sophisticated than ClickCease for power users, expect to land on the 119 to 159 dollar tier.
 
-**Value for money:** 6/10.
+Pricing: Lite 74 dollars per month, Standard 119, Pro 159. Quarterly and annual discounts. Cancel anytime.
 
-**Pricing:** no published pricing; SMB ~$16k/year, enterprise ~$61k/year per customer reports.
+---
 
-**Anura.**
+**11. ClickPatrol**
 
-**What it is:** a forensic fraud-detection overlay analyzing 130-plus data points per visitor, claiming 99.999% classification accuracy with near-zero false positives.
+The Good: Evaluates 800 plus data points per click. Four protection modules cover blocking, remarketing audience cleanup, form-spam in one subscription. G2 4.6, Capterra 4.7, Trustpilot 4.4. EU-headquartered (Netherlands), 7-day free trial, 17 percent annual discount.
 
-**What it does well:** it is one of the most rigorous bot detectors available, and it integrates with ad platforms to strip invalid traffic before conversion signals are sent, which genuinely protects ROAS.
+Frustrations: Pricing page emphasizes monthly cost but plans are billed annually, top Trustpilot complaint. One Trustpilot reviewer reported a surprise 100 dollar charge during trial. Capped by Google's negative-IP list (limited slots, 30-day rolling expiry) like all click-fraud tools.
 
-**Where it breaks:** Anura Script must load on the page to classify it. On the 30 to 40% of EU sessions where script blockers are active, the script may never fire, and that visit falls through to your analytics unclassified. There is no native CMP integration, so on EU sites it relies on your team to fire it in the right consent state. Pricing is custom, unpublished, and reviewers call it "a little pricey" without being able to benchmark.
+Wish List: True monthly billing without annual lock-in. Native Microsoft Ads parity with Google Ads protection.
 
-**Value for money:** 7/10.
+Value for Money: 7.5/10. Solid mid-market click-fraud tool, do not miss the annual-billing fine print.
 
-**Pricing:** custom usage-based per-request; no published tiers; free trial available.
+Pricing: From 59 euro per month (around 69 dollars) annual-billed.
 
-**Hitprobe.**
+---
 
-**What it is:** defensive web analytics plus click-fraud detection in one session-based platform.
+**12. Fraud Blocker**
 
-**What it does well:** it gives you fraud blocking and analytics visibility together, with fingerprinting, IP analysis, VPN detection, and behavioral signals across paid and organic traffic. A free tier exists.
+The Good: Cheapest credible entry tier in the category at 69 dollars per month, around 15 percent below comparable competitors. Proprietary fraud-scoring with 100 plus signals per visitor. G2 4.6, Capterra 4.7, Trustpilot 4.4.
 
-**Where it breaks:** it ends at the fraud report. It shows you which sessions were fraudulent but does not automatically remediate the ad-platform conversion data those sessions generated; there is no native CAPI integration, so closing the loop is manual developer work. Session-based billing also means a bot attack that spikes your traffic spikes your bill.
+Frustrations: AppSumo reviewer flagged it as reactive, only adds negative IPs after the fact. Reports can show wrong fraud metrics, detecting threats on platforms that have been off for months while missing active ones. Same annual-billing-disguised-as-monthly trap as competitors.
 
-**Value for money:** 6/10.
+Wish List: True real-time pre-click blocking instead of post-hoc IP list maintenance.
 
-**Pricing:** Free (50 sessions, 1 site), Growth $80/mo, Enterprise $490/mo flat.
+Value for Money: 6.5/10. Cheapest legit option, good for SMBs who just want negative-IP automation.
 
-### Tier 5: SMB click-fraud protection (Layer 4, narrow channel)
+Pricing: From 59 dollars per month annual / 69 dollars per month monthly. 14-day free trial.
 
-Honest, affordable tools that do one job. Read the channel scope carefully, because that is where most buyers get surprised.
+---
 
-**ClickPatrol.**
+**13. TrafficGuard**
 
-**What it is:** a four-module SMB click-fraud stack, AdProtector, AudienceProtector, DataProtector, and FormProtector, under €100 a month.
+The Good: Processes 1 trillion plus data points monthly. Multi-channel: Google Ads, mobile UA, PPC. Easy setup praised by agencies. Public ASX-listed parent (Adveritas, ASX:AV1) gives transparency on company stability.
 
-**What it does well:** this is the most complete SMB stack here. DataProtector specifically cleans conversion data before it reaches Google Smart Bidding and Meta Advantage+, which means ClickPatrol genuinely targets the algo-poisoning vector that most cheap tools ignore.
+Frustrations: Percentage-based pricing (around 2 percent of ad spend) gets ugly above 50K dollars per month. Support frequently criticized as bot-portal-only. Data sometimes does not match Google Ads exactly. Missing native Facebook Ads integration.
 
-**Where it breaks:** it is PPC-only. A brand with 60% organic traffic leaves 60% of its analytics, CRM, and email traffic unmonitored. Plans are billed annually by default behind a monthly-looking price, and enterprise teams will hit feature ceilings on custom IVT rules and API exports.
+Wish List: Native Meta integration. Tiered flat pricing for spenders above 50K per month.
 
-**Value for money:** 8/10.
+Value for Money: 6.5/10. Solid for sub-50K-per-month advertisers wanting simple click-fraud filtering.
 
-**Pricing:** from €59/mo, billed annually with a 17% discount, 7-day free trial.
+Pricing: Percentage-based around 2 percent of ad spend protected. Free tier available.
 
-**[ClickGUARD](/alternative/clickguard-alternative).**
+---
 
-**What it is:** ClickGUARD 2.0, rebranded October 2025, real-time click-fraud detection across Google, Meta, and Microsoft Ads.
+**14. CHEQ**
 
-**What it does well:** behavioral analysis beyond IP blacklisting, AI-powered cross-platform reporting, protecting 3,000-plus companies.
+The Good: Largest IVT and fraud detection player after ClickCease (acquired 2023) and Deduce (acquired Jan 2025) acquisitions. Deduce identity graph covers 185M plus weekly active users and 1.5 billion daily events with 99.5 percent claimed identity-assessment accuracy. Covers paid-traffic IVT plus on-site bot blocking plus lead validation plus AI-generated identity fraud. Trusted by Fortune 500s and major B2C brands.
 
-**Where it breaks:** the 2.0 rebrand added Meta and Microsoft, but reviewers say Meta protection is still coarser than Google and generates more false positives. It blocks fraudulent clicks but does not integrate with CAPI or Enhanced Conversions to clean the conversion signal feeding lookalike models. And it covers no organic or direct traffic.
+Frustrations: Pricing fully opaque. Aggressive M&A pace raises product-integration risk, multiple overlapping fraud SKUs to navigate. Heavy implementation lift. Marketing positioning shifted from click fraud to GTM Security to Intelligence Standard for the Human-AI Era in two years, buyers report whiplash.
 
-**Value for money:** 7/10.
+Wish List: Clearer SKU map between CHEQ Essentials, CHEQ Paradome, and Deduce. Mid-market self-serve plan.
 
-**Pricing:** three tiers, $89 to $199/mo, free trial.
+Value for Money: 7.5/10. If enterprise needs end-to-end fraud under one roof, the obvious pick. Budget for sales calls and integration work.
 
-**Click Guardian.**
+Pricing: Hidden, enterprise contracts. Public-facing SMB lives under ClickCease at 99 to 349 dollars per month.
 
-**What it is:** straightforward Google Ads click-fraud protection for SMBs, no contracts, transparent tiers.
+---
 
-**What it does well:** device fingerprinting, VPN and Tor detection, and a proprietary threat network cover the basics without an enterprise sales cycle.
+## Layer 4: conversion-time IVT (the missing layer for performance marketers)
 
-**Where it breaks:** Google Ads only. Meta, Microsoft, and programmatic get nothing. Bots that click once and never repeat still pass through and contaminate GA4 and CAPI. And the pricing ceiling at $500/month flips to opaque custom pricing for high spenders, which undercuts the SMB-friendly positioning.
+This is the layer almost nobody operates at. After the click. After the form. Before the event hits your server-side CAPI to Meta and Google. If a bot makes it through the click-fraud tool and submits a form, the conversion still goes back to Meta and trains Andromeda. Smart Bidding learns from the bot. Performance Max optimizes toward the bot. The fraud cost compounds for weeks.
 
-**Value for money:** 5/10.
+**15. DataCops**
 
-**Pricing:** $45 to $500/mo tiered, custom above $200k/mo ad spend, 7-day free trial.
+The Good: Conversion-time IVT filtering on the same pipeline as first-party CNAME analytics and server-side CAPI. Filters bots, VPNs, proxies, Tor exits before the event reaches Meta CAPI, Google Ads CAPI, TikTok Events API, or LinkedIn Insight CAPI. 350 plus continuous monitoring points. IP reputation database with 361 billion plus IPs and network ranges, 146.4 billion datacenter and cloud IPs, 11.9 billion VPN endpoints, 620 million proxy and anonymizer IPs. CNAME runs on your own subdomain so the filter survives uBlock, Brave Shields, Pi-hole, iOS Safari ITP, and Consent Mode v2.
 
-**[Fraud Blocker](/alternative/fraud-blocker-alternative).**
+Frustrations: Brand new compared to HUMAN, DV, IAS. SOC 2 Type II is in progress, not yet active. ISO 27001 planned. Smaller agency-side track record vs ClickCease and Lunio. Not pre-bid, so this is not the tool for big-brand programmatic verification.
 
-**What it is:** the most accessible self-serve click-fraud tool in the SMB market, set up in under 30 minutes.
+Wish List: SOC 2 Type II shipping. ISO 27001. DSAR API with downstream deletion to Meta and Google. SSO and SAML on standard plans. All on the public roadmap.
 
-**What it does well:** transparent tiered pricing, no sales calls, 100-plus detection signals, automated Google Ads IP exclusion. Genuinely good for a small advertiser who wants basic protection.
+Value for Money: 8.5/10. The only credible option in the conversion-time layer that bundles tracking, CAPI, consent, and fraud filtering under one bill.
 
-**Where it breaks:** Google Ads only, so bots on Meta, TikTok, or Microsoft campaigns contaminate analytics and CAPI unimpeded. It uses rule-based pattern matching rather than a dynamic ML model, so sophisticated bots that match no known pattern pass through, and that gap widens as bots get smarter. Published pricing is also inconsistent across sources.
+Pricing: Basic free, 2,000 sessions per month, unlimited bot detection. Growth 7.99 dollars per month, 5,000 sessions, unlimited Meta and Google CAPI events. Business 49 dollars per month, 50,000 sessions plus HubSpot. Organization 299 dollars per month, 300,000 sessions. Enterprise: dedicated runtime, dedicated IP DB, custom DPA.
 
-**Value for money:** 6/10.
+---
 
-**Pricing:** ~$79 to $349/mo self-serve, ~$55 to $69/mo on annual billing, 7-day free trial.
+## So what should you actually use?
 
-### Off-axis but worth knowing
+**Want enterprise pre-bid with MRC reporting for big-brand programmatic?** HUMAN if you can afford it, Pixalate for CTV, DV or IAS if your agency demands it (with the 2025 lawsuits noted).
 
-**Singular.**
+**Want bot management at the WAF or edge layer?** DataDome if you can stomach the 50K-dollar floor, Kasada for CAPTCHA-free.
 
-**What it is:** a mobile measurement partner combining attribution, cost aggregation from 2,000-plus networks, and IVT detection.
+**Want click-time fraud filtering on Google Ads with a published price?** Lunio for cross-channel mid-market, ClickGUARD for power users, ClickPatrol for EU operators, Fraud Blocker for cheapest credible.
 
-**What it does well:** it is built for the post-cookie mobile world, native SKAdNetwork support, and mobile IVT detection bundled at no extra cost, which directly protects app-install ROAS. For a mobile-first brand this is genuinely strong.
+**Want SMB-friendly click fraud with a real free trial?** ClickPatrol, Fraud Blocker, ClickCease (read the annual-lock fine print).
 
-**Where it breaks:** it is a mobile tool. Web-channel attribution still relies on click-through URLs and pixels that are as vulnerable to bots, blockers, and consent loss as any other web analytics. SKAN's privacy thresholds can withhold 40 to 60% of low-volume campaign events.
+**Want conversion-time IVT that actually keeps Smart Bidding from training on bots?** DataCops, then re-evaluate the click-fraud tool above it.
 
-**Value for money:** 8/10.
+**Want one stack covering tracking, CAPI, consent, and fraud?** DataCops. None of the others bundle this.
 
-**Pricing:** free starter plan, Growing team at $0.05/conversion, IVT detection included on all paid plans.
+---
 
-**Adverity.**
+## The mistake people make
 
-**What it is:** a marketing data-integration platform with 600-plus connectors feeding harmonized boardroom dashboards.
+Buying a click-time fraud tool, watching the dashboard show 14 percent IVT blocked, and assuming the job is done. The conversion-time layer is still wide open. Bots that mimic real form submission still hit your CAPI. Meta Andromeda and Google Smart Bidding still train on the bot conversions. The bid algorithm learns to find more of them. Three months later your CPA looks fine and your real conversions have collapsed.
 
-**What it does well:** the connector library and ETL layer are mature and genuinely fast for cross-channel reporting.
+The other mistake: treating the MRC accreditation badge as proof. The 2025 Adalytics report and the DV securities lawsuit ended that argument. Layer matters. Badge does not.
 
-**Where it breaks:** it is a pipe, not a filter. Adverity ingests whatever GA4 and Meta report as truth. It does zero IVT filtering. A campaign running 8 to 12% invalid traffic shows up as perfectly healthy in an Adverity dashboard, because Adverity has no signal that the data is corrupted. Paying $30k to $200k a year to harmonize bot-inclusive data does not make the data clean.
+---
 
-**Value for money:** 4/10.
+## Now your turn
 
-**Pricing:** quote-only, direct contracts from ~$30k/year, marketplace listings from ~$200k/year.
-
-## Decision guide
-
-- You run paid ads and your real worry is bot conversions training Smart Bidding: you need conversion-layer filtering. DataCops.
-- You want [signup fraud](/signup-cops) caught before fake accounts hit your ad platform: DataCops with SignUp Cops, free for the first 2,000 verifications a month.
-- You are an enterprise that needs WAF, DDoS, and bot management from one vendor: Imperva.
-- You need the deepest infrastructure-grade bot blocking and budget is not the constraint: HUMAN Security or DataDome.
-- You are fighting sophisticated, high-volume SIVT specifically: Kasada.
-- You are a media buyer who needs MRC-accredited impression verification for reporting: DoubleVerify or IAS.
-- You are auditing programmatic supply-chain fraud: Pixalate.
-- You are an SMB that wants full-funnel PPC fraud cleaning on a budget: ClickPatrol.
-- You want simple, cheap Google Ads click-fraud protection and run only Google: Fraud Blocker or Click Guardian.
-- You are mobile-first and need app IVT plus attribution in one tool: Singular.
-
-## Most "IVT detection" is detection without remediation
-
-Here is the mistake. You buy an IVT tool, you watch the dashboard, the bot percentage looks under control, and you call it solved. But detecting IVT and stopping IVT from poisoning your bidding are two different jobs. Most of this list does the first. Almost none of it does the second.
-
-The bot got blocked from your Google Ads. Good. Did its conversion event still fire to Meta CAPI? If you do not know, the answer is probably yes. And every one of those events is a vote, cast in your name, telling an algorithm to go find more bots.
-
-Go look at your conversion stream, not your dashboard. Of the conversions you sent to Meta and Google in the last 30 days, how many can you prove came from a human? If you cannot answer that with a number, you do not have IVT detection. You have an IVT dashboard. Those are not the same thing, and your ROAS already knows it.
+Which layer is your stack actually defending? Drop your IVT vendor and which layer it operates at in the comments. If it is one tool, you are probably defending one layer.
 
 ---
 
